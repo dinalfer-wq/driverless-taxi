@@ -1,0 +1,144 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Driverless Taxi backend (Weeks 1–5)
+
+Globals:
+  Function:
+    Runtime: nodejs20.x
+    Timeout: 10
+    MemorySize: 256
+    Tracing: Active
+    Environment:
+      Variables:
+        TABLE_EVENTS: !Ref TaxiTable
+        TABLE_TAXIS:  !Ref Taxis
+        TABLE_RIDES:  !Ref Rides
+
+Resources:
+  # Keep this logical ID (original events table)
+  TaxiTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: taxiEvents
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: vehicleId, AttributeType: S }
+        - { AttributeName: ts,        AttributeType: N }
+      KeySchema:
+        - { AttributeName: vehicleId, KeyType: HASH }
+        - { AttributeName: ts,        KeyType: RANGE }
+
+  Taxis:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: taxis
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: vehicleId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: vehicleId, KeyType: HASH }
+
+  Rides:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: rides
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: rideId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: rideId, KeyType: HASH }
+
+  Api:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: prod
+      Cors:
+        AllowMethods: "'POST,OPTIONS'"
+        AllowHeaders: "'*'"
+        AllowOrigin: "'*'"
+
+  CrashHandler:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: crashHandler/
+      Handler: index.handler
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref TaxiTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref Taxis }
+      Events:
+        Crash:
+          Type: Api
+          Properties: { RestApiId: !Ref Api, Path: /crash, Method: post }
+
+  BatteryHandler:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: batteryHandler/
+      Handler: index.handler
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref TaxiTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref Taxis }
+      Events:
+        Battery:
+          Type: Api
+          Properties: { RestApiId: !Ref Api, Path: /battery, Method: post }
+
+  RideRequestHandler:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: rideRequestHandler/
+      Handler: index.handler
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref TaxiTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref Taxis }
+      Events:
+        Ride:
+          Type: Api
+          Properties: { RestApiId: !Ref Api, Path: /ride, Method: post }
+
+  AssignHandler:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: assignHandler/
+      Handler: index.handler
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref Taxis }
+        - DynamoDBCrudPolicy: { TableName: !Ref Rides }
+      Events:
+        Assign:
+          Type: Api
+          Properties: { RestApiId: !Ref Api, Path: /assign, Method: post }
+  
+    StatsHandler:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: statsHandler/
+      Handler: index.handler
+      Policies:
+        - DynamoDBReadPolicy: { TableName: !Ref Taxis }
+      Events:
+        Stats:
+          Type: Api
+          Properties: { RestApiId: !Ref Api, Path: /stats, Method: post }
+
+    TaxisHandler:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: taxisHandler/
+      Handler: index.handler
+      Policies:
+        - DynamoDBReadPolicy: { TableName: !Ref Taxis }
+      Events:
+        Taxis:
+          Type: Api
+          Properties: { RestApiId: !Ref Api, Path: /taxis, Method: post }
+
+
+
+Outputs:
+  ApiBaseUrl:
+    Value: !Sub "https://${Api}.execute-api.${AWS::Region}.amazonaws.com/prod"
+    Description: Base URL for API
+  TableEvents: { Value: !Ref TaxiTable }
+  TableTaxis:  { Value: !Ref Taxis }
+  TableRides:  { Value: !Ref Rides }

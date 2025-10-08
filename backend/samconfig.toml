@@ -1,0 +1,12 @@
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "dinal-taxi"
+resolve_s3 = true
+s3_prefix = "dinal-taxi"
+region = "ap-southeast-2"
+profile = "dtaxi"
+capabilities = "CAPABILITY_IAM"
+image_repositories = []
+confirm_changeset = true
+disable_rollback = false
